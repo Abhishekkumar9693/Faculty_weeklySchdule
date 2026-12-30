@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faculty Bandwidth &amp; Leave Helper (4–9 Jan 2027)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active { background-color: #0f172a; color: #ffffff; }
+    .tab-inactive { color: #475569; background-color: #f1f5f9; }
+    .tab-inactive:hover { background-color: #e2e8f0; color: #0f172a; }
+    .toast-enter { animation: slideIn 0.2s ease-out; }
+    @keyframes slideIn { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white font-bold text-sm">FB</span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Faculty Bandwidth &amp; Leave Helper</h1>
+        </div>
+        <p class="text-xs text-slate-500 mt-0.5">4–9 Jan 2027 Schedule • Classes 6–10, Class 7 DAV &amp; ZOE Batches • Live Clash-Free Cover</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-lg text-xs">
+          <label for="capInput" class="font-medium text-slate-600">Weekly Cap:</label>
+          <input id="capInput" type="number" min="8" max="30" value="20" class="w-12 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-center font-semibold text-slate-900" />
+          <span class="text-slate-500">slots</span>
+        </div>
+        <button id="exportCsvBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Export CSV</button>
+        <button id="resetBtn" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">Reset</button>
+      </div>
+    </div>
+    <!-- Nav tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-3 flex items-center gap-2 overflow-x-auto">
+      <button data-tab="overview" class="nav-tab tab-active px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">Bandwidth Overview</button>
+      <button data-tab="leave" class="nav-tab tab-inactive px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">Mark Leave <span id="leaveBadge" class="ml-1 inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] rounded-full bg-rose-100 text-rose-700 hidden">0</span></button>
+      <button data-tab="reassign" class="nav-tab tab-inactive px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">Manage &amp; Cover Classes <span id="uncoveredBadge" class="ml-1 inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] rounded-full bg-amber-100 text-amber-800 hidden">0</span></button>
+      <button data-tab="finder" class="nav-tab tab-inactive px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition">Free Faculty Finder</button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- KPI Row -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Total Live Sessions</p>
+        <p id="kpiSessions" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        <p id="kpiHours" class="text-xs text-slate-500 mt-0.5">0 teaching hours</p>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Faculty on Duty / Leave</p>
+        <p class="text-2xl font-bold text-slate-900 mt-1"><span id="kpiActive">0</span> <span class="text-base font-medium text-slate-400">/</span> <span id="kpiLeave" class="text-rose-600">0</span></p>
+        <p class="text-xs text-slate-500 mt-0.5">Across 21 faculty members</p>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Uncovered Leave Classes</p>
+        <p id="kpiUncovered" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+        <p id="kpiUncoveredSub" class="text-xs text-slate-500 mt-0.5">All classes covered</p>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Avg Weekly Utilization</p>
+        <p id="kpiUtil" class="text-2xl font-bold text-slate-900 mt-1">0%</p>
+        <p id="kpiReassigned" class="text-xs text-slate-500 mt-0.5">0 reassignments made</p>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW & BANDWIDTH -->
+    <section id="tab-overview" class="space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Faculty Weekly Bandwidth (Booked vs Available)</h2>
+              <p class="text-xs text-slate-500">Sorted by load • Double-period 4:30–6:10 PM blocks count as 2 slots</p>
+            </div>
+            <select id="chartSubjectFilter" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 font-medium">
+              <option value="ALL">All Subjects</option>
+            </select>
+          </div>
+          <div class="relative h-[460px]">
+            <canvas id="bandwidthChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col">
+          <h2 class="text-sm font-bold text-slate-900 mb-1">Load Breakdown</h2>
+          <p class="text-xs text-slate-500 mb-3">Quick snapshot of capacity alerts</p>
+          <div id="loadHighlights" class="space-y-2.5 flex-1"></div>
+          <div class="mt-4 pt-3 border-t border-slate-100">
+            <p class="text-[11px] text-slate-500">Tip: Click <span class="font-semibold text-slate-700">Mark Leave</span> on any faculty row below to simulate an absence and instantly reassign their classes to free teachers.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Faculty Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Faculty Bandwidth Directory</h2>
+            <p class="text-xs text-slate-500">Live weekly slots, daily distribution (Mon–Sat), and leave controls</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="facultySearch" type="text" placeholder="Search name, code, subject..." class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+            <select id="facultySort" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700">
+              <option value="load_desc">Highest Load</option>
+              <option value="load_asc">Most Free</option>
+              <option value="name_asc">Name (A–Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-2.5 font-semibold">Faculty</th>
+                <th class="px-3 py-2.5 font-semibold">Subjects</th>
+                <th class="px-3 py-2.5 font-semibold">Booked / Free</th>
+                <th class="px-3 py-2.5 font-semibold w-40">Utilization</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Mon</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Tue</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Wed</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Thu</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Fri</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Sat</th>
+                <th class="px-4 py-2.5 font-semibold text-right">Status / Action</th>
+              </tr>
+            </thead>
+            <tbody id="facultyTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LEAVE MANAGER -->
+    <section id="tab-leave" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Mark Faculty Leave (Full Week or Specific Days)</h2>
+          <p class="text-xs text-slate-500">Toggle individual days (Mon 4 Jan – Sat 9 Jan) or click Full Week. Impacted classes automatically queue in <span class="font-semibold text-slate-700">Manage &amp; Cover Classes</span>.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="leaveSearch" type="text" placeholder="Filter faculty..." class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-44" />
+          <button id="clearAllLeavesBtn" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700">Clear All Leaves</button>
+        </div>
+      </div>
+      <div id="leaveCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- TAB 3: MANAGE & COVER CLASSES -->
+    <section id="tab-reassign" class="hidden space-y-4">
+      <!-- Uncovered Alert Banner -->
+      <div id="coverQueueBox" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-amber-50/60">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Leave Cover Queue</h2>
+            <p class="text-xs text-slate-600">Classes whose assigned teacher is marked on leave. Only <span class="font-semibold">free, zero-clash</span> faculty appear in each dropdown (sorted by subject match, then lowest load).</p>
+          </div>
+          <button id="autoCoverBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition whitespace-nowrap">Auto-Assign All Uncovered</button>
+        </div>
+        <div id="coverQueueBody" class="p-4"></div>
+      </div>
+
+      <!-- Full Schedule Browser & Manual Reassignment -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">All Scheduled Classes (Reassign Any Session)</h2>
+            <p class="text-xs text-slate-500">Filter by day, time slot, teacher, or batch and swap with any free faculty member.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filterDay" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+              <option value="ALL">All Days</option>
+              <option value="Mon">Mon (4 Jan)</option>
+              <option value="Tue">Tue (5 Jan)</option>
+              <option value="Wed">Wed (6 Jan)</option>
+              <option value="Thu">Thu (7 Jan)</option>
+              <option value="Fri">Fri (8 Jan)</option>
+              <option value="Sat">Sat (9 Jan)</option>
+            </select>
+            <select id="filterSlot" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+              <option value="ALL">All Slots</option>
+              <option value="S1">4:30 - 5:20 PM</option>
+              <option value="S2">5:30 - 6:20 PM</option>
+              <option value="S12">4:30 - 6:10 PM</option>
+              <option value="S3">6:30 - 7:20 PM</option>
+              <option value="S4">7:30 - 8:20 PM</option>
+              <option value="S5">8:30 - 9:20 PM</option>
+            </select>
+            <select id="filterTeacher" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+              <option value="ALL">All Faculty</option>
+            </select>
+            <input id="filterBatchSearch" type="text" placeholder="Search batch/subject..." class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 w-40" />
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-[460px] overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[11px] border-b border-slate-200 sticky top-0 z-10">
+              <tr>
+                <th class="px-4 py-2.5 font-semibold">Day &amp; Slot</th>
+                <th class="px-3 py-2.5 font-semibold">Batch</th>
+                <th class="px-3 py-2.5 font-semibold">Subject</th>
+                <th class="px-3 py-2.5 font-semibold">Studio</th>
+                <th class="px-3 py-2.5 font-semibold">Current Faculty</th>
+                <th class="px-4 py-2.5 font-semibold">Assign Free Faculty</th>
+              </tr>
+            </thead>
+            <tbody id="scheduleTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Change Log -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-slate-900">Reassignment Log</h3>
+          <button id="undoBtn" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 disabled:opacity-40" disabled>Undo Last</button>
+        </div>
+        <div id="changeLogBody" class="text-xs text-slate-500">No reassignments made yet.</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: FREE FACULTY FINDER -->
+    <section id="tab-finder" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Free Faculty Finder (Real-Time Availability)</h2>
+          <p class="text-xs text-slate-500">Select a day, time slot, and optional subject to immediately see who is free to take a class or cover a leave.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="finderDay" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium">
+            <option value="Mon">Monday (4 Jan)</option>
+            <option value="Tue">Tuesday (5 Jan)</option>
+            <option value="Wed">Wednesday (6 Jan)</option>
+            <option value="Thu">Thursday (7 Jan)</option>
+            <option value="Fri">Friday (8 Jan)</option>
+            <option value="Sat">Saturday (9 Jan)</option>
+          </select>
+          <select id="finderSlot" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium">
+            <option value="S1">4:30 - 5:20 PM</option>
+            <option value="S2">5:30 - 6:20 PM</option>
+            <option value="S3">6:30 - 7:20 PM</option>
+            <option value="S4">7:30 - 8:20 PM</option>
+            <option value="S5">8:30 - 9:20 PM</option>
+          </select>
+          <select id="finderSubject" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium">
+            <option value="ALL">Any Subject</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 flex items-center justify-between">
+            <h3 class="text-xs font-bold text-emerald-900 uppercase tracking-wider">Free &amp; Available</h3>
+            <span id="finderFreeCount" class="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">0</span>
+          </div>
+          <div id="finderFreeList" class="p-3 space-y-2 max-h-[420px] overflow-y-auto"></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Currently Teaching</h3>
+            <span id="finderBusyCount" class="text-xs font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded-full">0</span>
+          </div>
+          <div id="finderBusyList" class="p-3 space-y-2 max-h-[420px] overflow-y-auto"></div>
+        </div>
+        <div class="bg-white rounded-xl border border-rose-200 shadow-sm overflow-hidden">
+          <div class="px-4 py-2.5 bg-rose-50 border-b border-rose-200 flex items-center justify-between">
+            <h3 class="text-xs font-bold text-rose-900 uppercase tracking-wider">Marked On Leave</h3>
+            <span id="finderLeaveCount" class="text-xs font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">0</span>
+          </div>
+          <div id="finderLeaveList" class="p-3 space-y-2 max-h-[420px] overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- Reset Confirm Modal -->
+  <div id="resetModal" class="fixed inset-0 bg-slate-900/40 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xl max-w-sm w-full p-5">
+      <h3 class="text-sm font-bold text-slate-900">Reset Dashboard?</h3>
+      <p class="text-xs text-slate-600 mt-1.5">This clears all marked leaves and restores every session back to the original 4–9 Jan 2027 schedule.</p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button id="cancelResetBtn" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button id="confirmResetBtn" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Reset Everything</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_DATA = {"faculty": [{"code": "RKM", "name": "Ratan Kalra", "subjects": ["Maths"]}, {"code": "VGM", "name": "Vivek Gupta", "subjects": ["Maths"]}, {"code": "MRM", "name": "Mano Ranjan Awasthi", "subjects": ["Maths"]}, {"code": "SPM", "name": "Shivam Patel", "subjects": ["Maths"]}, {"code": "PLM", "name": "Priya Lokhna", "subjects": ["Maths"]}, {"code": "PSC", "name": "Pragati Shukla", "subjects": ["Chemistry"]}, {"code": "SJS", "name": "Sourabh / Sourav Joshi", "subjects": ["Chemistry", "Science"]}, {"code": "VPB", "name": "Varsha Parida", "subjects": ["Biology"]}, {"code": "RCS", "name": "Radhika Chawla", "subjects": ["Biology", "Science"]}, {"code": "MKP", "name": "Monika Kundu", "subjects": ["Physics"]}, {"code": "KSP", "name": "Kanika Sanwal", "subjects": ["Physics"]}, {"code": "SNS", "name": "Sadaf Nafis", "subjects": ["Science"]}, {"code": "AGS", "name": "Abhishek Gaur", "subjects": ["Science"]}, {"code": "ADP", "name": "ADP (DAV/ZOE Science & Physics)", "subjects": ["Science", "Physics"]}, {"code": "ABS", "name": "Amisha Bisht", "subjects": ["Science", "Biology"]}, {"code": "TME", "name": "Tanya Mittal", "subjects": ["English"]}, {"code": "RSE", "name": "Ritesh Singh", "subjects": ["English"]}, {"code": "MTS", "name": "Mayank Tiwari", "subjects": ["SST"]}, {"code": "PSS", "name": "Puja Singh", "subjects": ["SST"]}, {"code": "SAS", "name": "Aditi Singh", "subjects": ["SST"]}, {"code": "ATH", "name": "Anuja Tiwari", "subjects": ["Hindi"]}], "sessions": [{"id": "S1", "batch": "Class 10 | 2026 - 27 | Batch -1,4", "classGroup": "10", "day": "Mon", "slot": "S12", "subject": "Physics", "teacher": "MKP", "studio": "1", "isDL": false}, {"id": "S2", "batch": "Class 10 | 2026 - 27 | Batch -1,4", "classGroup": "10", "day": "Tue", "slot": "S12", "subject": "Chemistry", "teacher": "PSC", "studio": "1", "isDL": false}, {"id": "S3", "batch": "Class 10 (B1,4, B2, B3, B6, B7, B8)", "classGroup": "10", "day": "Wed", "slot": "S3", "subject": "Physics", "teacher": "MKP", "studio": "5", "isDL": true}, {"id": "S4", "batch": "Class 10 (B1,4, B2, B3, B6, B7, B8)", "classGroup": "10", "day": "Wed", "slot": "S4", "subject": "Chemistry", "teacher": "PSC", "studio": "5", "isDL": true}, {"id": "S5", "batch": "Class 10 | 2026 - 27 | Batch -1,4", "classGroup": "10", "day": "Thu", "slot": "S12", "subject": "Biology", "teacher": "VPB", "studio": "1", "isDL": false}, {"id": "S6", "batch": "Class 10 | 2026 - 27 | Batch -1,4", "classGroup": "10", "day": "Fri", "slot": "S12", "subject": "Maths", "teacher": "RKM", "studio": "1", "isDL": false}, {"id": "S7", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Mon", "slot": "S3", "subject": "Physics", "teacher": "MKP", "studio": "1", "isDL": false}, {"id": "S8", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Mon", "slot": "S4", "subject": "Chemistry", "teacher": "PSC", "studio": "1", "isDL": false}, {"id": "S9", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Tue", "slot": "S3", "subject": "Maths", "teacher": "RKM", "studio": "1", "isDL": false}, {"id": "S10", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Tue", "slot": "S4", "subject": "SST", "teacher": "PSS", "studio": "1", "isDL": false}, {"id": "S11", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Thu", "slot": "S3", "subject": "Maths", "teacher": "RKM", "studio": "1", "isDL": false}, {"id": "S12", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Thu", "slot": "S4", "subject": "Biology", "teacher": "VPB", "studio": "1", "isDL": false}, {"id": "S13", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Fri", "slot": "S3", "subject": "Hindi", "teacher": "ATH", "studio": "1", "isDL": false}, {"id": "S14", "batch": "Class 10 | 2026 - 27 | Batch -2", "classGroup": "10", "day": "Fri", "slot": "S4", "subject": "English", "teacher": "TME", "studio": "1", "isDL": false}, {"id": "S15", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Mon", "slot": "S4", "subject": "Hindi", "teacher": "ATH", "studio": "2", "isDL": false}, {"id": "S16", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Mon", "slot": "S5", "subject": "Maths", "teacher": "RKM", "studio": "1", "isDL": false}, {"id": "S17", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Tue", "slot": "S4", "subject": "Chemistry", "teacher": "PSC", "studio": "2", "isDL": false}, {"id": "S18", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Tue", "slot": "S5", "subject": "English", "teacher": "TME", "studio": "1", "isDL": false}, {"id": "S19", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Thu", "slot": "S4", "subject": "Biology", "teacher": "RCS", "studio": "2", "isDL": false}, {"id": "S20", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Thu", "slot": "S5", "subject": "SST", "teacher": "MTS", "studio": "1", "isDL": false}, {"id": "S21", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Fri", "slot": "S4", "subject": "Physics", "teacher": "KSP", "studio": "2", "isDL": false}, {"id": "S22", "batch": "Class 10 | 2026 - 27 | Batch -3 Gulf & Crash course", "classGroup": "10", "day": "Fri", "slot": "S5", "subject": "Maths", "teacher": "RKM", "studio": "1", "isDL": false}, {"id": "S23", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Mon", "slot": "S3", "subject": "Maths", "teacher": "RKM", "studio": "2", "isDL": false}, {"id": "S24", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Mon", "slot": "S4", "subject": "SST", "teacher": "MTS", "studio": "3", "isDL": false}, {"id": "S25", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Tue", "slot": "S3", "subject": "English", "teacher": "TME", "studio": "2", "isDL": false}, {"id": "S26", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Tue", "slot": "S4", "subject": "Physics", "teacher": "KSP", "studio": "3", "isDL": false}, {"id": "S27", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Wed", "slot": "S3", "subject": "Physics", "teacher": "KSP", "studio": "1", "isDL": false}, {"id": "S28", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Wed", "slot": "S4", "subject": "Biology", "teacher": "VPB", "studio": "1", "isDL": false}, {"id": "S29", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Thu", "slot": "S3", "subject": "English", "teacher": "TME", "studio": "2", "isDL": false}, {"id": "S30", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Thu", "slot": "S4", "subject": "SST", "teacher": "MTS", "studio": "3", "isDL": false}, {"id": "S31", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Fri", "slot": "S3", "subject": "Maths", "teacher": "RKM", "studio": "2", "isDL": false}, {"id": "S32", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Fri", "slot": "S4", "subject": "Chemistry", "teacher": "PSC", "studio": "3", "isDL": false}, {"id": "S33", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Sat", "slot": "S3", "subject": "Chemistry", "teacher": "PSC", "studio": "1", "isDL": false}, {"id": "S34", "batch": "Class 10 | 2026 - 27 | Batch -5 | ICSE", "classGroup": "10", "day": "Sat", "slot": "S4", "subject": "Biology", "teacher": "VPB", "studio": "1", "isDL": false}, {"id": "S35", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Mon", "slot": "S3", "subject": "Biology", "teacher": "RCS", "studio": "3", "isDL": false}, {"id": "S36", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Mon", "slot": "S4", "subject": "English", "teacher": "TME", "studio": "4", "isDL": false}, {"id": "S37", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Tue", "slot": "S3", "subject": "Maths", "teacher": "VGM", "studio": "3", "isDL": false}, {"id": "S38", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Tue", "slot": "S4", "subject": "Hindi", "teacher": "ATH", "studio": "4", "isDL": false}, {"id": "S39", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Thu", "slot": "S3", "subject": "Chemistry", "teacher": "SJS", "studio": "3", "isDL": false}, {"id": "S40", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Thu", "slot": "S4", "subject": "Maths", "teacher": "VGM", "studio": "4", "isDL": false}, {"id": "S41", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Fri", "slot": "S3", "subject": "Physics", "teacher": "MKP", "studio": "3", "isDL": false}, {"id": "S42", "batch": "Class 10 | 2026 - 27 | Batch -6", "classGroup": "10", "day": "Fri", "slot": "S4", "subject": "SST", "teacher": "MTS", "studio": "4", "isDL": false}, {"id": "S43", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Mon", "slot": "S1", "subject": "Physics", "teacher": "KSP", "studio": "2", "isDL": false}, {"id": "S44", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Mon", "slot": "S2", "subject": "Maths", "teacher": "VGM", "studio": "2", "isDL": false}, {"id": "S45", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Tue", "slot": "S1", "subject": "Maths", "teacher": "VGM", "studio": "2", "isDL": false}, {"id": "S46", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Tue", "slot": "S2", "subject": "SST", "teacher": "MTS", "studio": "2", "isDL": false}, {"id": "S47", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Thu", "slot": "S1", "subject": "English", "teacher": "TME", "studio": "2", "isDL": false}, {"id": "S48", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Thu", "slot": "S2", "subject": "Hindi", "teacher": "ATH", "studio": "2", "isDL": false}, {"id": "S49", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Fri", "slot": "S1", "subject": "Biology", "teacher": "VPB", "studio": "2", "isDL": false}, {"id": "S50", "batch": "Class 10 | 2026 - 27 | Batch -7", "classGroup": "10", "day": "Fri", "slot": "S2", "subject": "Chemistry", "teacher": "SJS", "studio": "2", "isDL": false}, {"id": "S51", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Mon", "slot": "S3", "subject": "Biology", "teacher": "VPB", "studio": "4", "isDL": false}, {"id": "S52", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Mon", "slot": "S4", "subject": "English", "teacher": "RSE", "studio": "5", "isDL": false}, {"id": "S53", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Tue", "slot": "S3", "subject": "Hindi", "teacher": "ATH", "studio": "4", "isDL": false}, {"id": "S54", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Tue", "slot": "S4", "subject": "Maths", "teacher": "VGM", "studio": "5", "isDL": false}, {"id": "S55", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Thu", "slot": "S3", "subject": "SST", "teacher": "SAS", "studio": "4", "isDL": false}, {"id": "S56", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Thu", "slot": "S4", "subject": "Physics", "teacher": "KSP", "studio": "5", "isDL": false}, {"id": "S57", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Fri", "slot": "S3", "subject": "Chemistry", "teacher": "SJS", "studio": "4", "isDL": false}, {"id": "S58", "batch": "Class 10 | 2026 - 27 | Batch -8 GULF", "classGroup": "10", "day": "Fri", "slot": "S4", "subject": "Maths", "teacher": "VGM", "studio": "5", "isDL": false}, {"id": "S59", "batch": "Class 9 | 2026 - 27 | Batch -1,4", "classGroup": "9", "day": "Mon", "slot": "S12", "subject": "Maths", "teacher": "RKM", "studio": "3", "isDL": false}, {"id": "S60", "batch": "Class 9 | 2026 - 27 | Batch -1,4", "classGroup": "9", "day": "Tue", "slot": "S12", "subject": "Hindi", "teacher": "ATH", "studio": "3", "isDL": false}, {"id": "S61", "batch": "Class 9 (B1,4, B2, B3, B6, B7, B8)", "classGroup": "9", "day": "Wed", "slot": "S3", "subject": "Chemistry", "teacher": "PSC", "studio": "4", "isDL": true}, {"id": "S62", "batch": "Class 9 (B1,4, B2, B3, B6, B7, B8)", "classGroup": "9", "day": "Wed", "slot": "S4", "subject": "Physics", "teacher": "MKP", "studio": "4", "isDL": true}, {"id": "S63", "batch": "Class 9 | 2026 - 27 | Batch -1,4", "classGroup": "9", "day": "Thu", "slot": "S12", "subject": "Physics", "teacher": "MKP", "studio": "3", "isDL": false}, {"id": "S64", "batch": "Class 9 | 2026 - 27 | Batch -1,4", "classGroup": "9", "day": "Fri", "slot": "S12", "subject": "SST", "teacher": "SAS", "studio": "3", "isDL": false}, {"id": "S65", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Mon", "slot": "S3", "subject": "Chemistry", "teacher": "PSC", "studio": "5", "isDL": false}, {"id": "S66", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Mon", "slot": "S4", "subject": "Maths", "teacher": "RKM", "studio": "6", "isDL": false}, {"id": "S67", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Tue", "slot": "S3", "subject": "SST", "teacher": "SAS", "studio": "5", "isDL": false}, {"id": "S68", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Tue", "slot": "S4", "subject": "English", "teacher": "TME", "studio": "6", "isDL": false}, {"id": "S69", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Thu", "slot": "S3", "subject": "Hindi", "teacher": "ATH", "studio": "5", "isDL": false}, {"id": "S70", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Thu", "slot": "S4", "subject": "Physics", "teacher": "MKP", "studio": "6", "isDL": false}, {"id": "S71", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Fri", "slot": "S3", "subject": "Biology", "teacher": "VPB", "studio": "5", "isDL": false}, {"id": "S72", "batch": "Class 9 | 2026 - 27 | Batch -2", "classGroup": "9", "day": "Fri", "slot": "S4", "subject": "Maths", "teacher": "RKM", "studio": "6", "isDL": false}, {"id": "S73", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Mon", "slot": "S4", "subject": "Physics", "teacher": "KSP", "studio": "7", "isDL": false}, {"id": "S74", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Mon", "slot": "S5", "subject": "Chemistry", "teacher": "PSC", "studio": "2", "isDL": false}, {"id": "S75", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Tue", "slot": "S4", "subject": "Maths", "teacher": "RKM", "studio": "7", "isDL": false}, {"id": "S76", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Tue", "slot": "S5", "subject": "SST", "teacher": "PSS", "studio": "2", "isDL": false}, {"id": "S77", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Thu", "slot": "S4", "subject": "Hindi", "teacher": "ATH", "studio": "7", "isDL": false}, {"id": "S78", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Thu", "slot": "S5", "subject": "Maths", "teacher": "RKM", "studio": "2", "isDL": false}, {"id": "S79", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Fri", "slot": "S4", "subject": "Biology", "teacher": "VPB", "studio": "7", "isDL": false}, {"id": "S80", "batch": "Class 9 | 2026 - 27 | Batch -3 | Gulf", "classGroup": "9", "day": "Fri", "slot": "S5", "subject": "English", "teacher": "TME", "studio": "2", "isDL": false}, {"id": "S81", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Mon", "slot": "S1", "subject": "English", "teacher": "TME", "studio": "4", "isDL": false}, {"id": "S82", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Mon", "slot": "S2", "subject": "Biology", "teacher": "RCS", "studio": "4", "isDL": false}, {"id": "S83", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Tue", "slot": "S1", "subject": "Biology", "teacher": "RCS", "studio": "4", "isDL": false}, {"id": "S84", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Tue", "slot": "S2", "subject": "Maths", "teacher": "VGM", "studio": "4", "isDL": false}, {"id": "S85", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Wed", "slot": "S1", "subject": "SST", "teacher": "SAS", "studio": "1", "isDL": false}, {"id": "S86", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Wed", "slot": "S2", "subject": "Physics", "teacher": "MKP", "studio": "1", "isDL": false}, {"id": "S87", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Thu", "slot": "S1", "subject": "Chemistry", "teacher": "SJS", "studio": "4", "isDL": false}, {"id": "S88", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Thu", "slot": "S2", "subject": "Maths", "teacher": "VGM", "studio": "4", "isDL": false}, {"id": "S89", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Fri", "slot": "S1", "subject": "Chemistry", "teacher": "SJS", "studio": "4", "isDL": false}, {"id": "S90", "batch": "Class 9 | 2026 - 27 | Batch - 5 | ICSE", "classGroup": "9", "day": "Fri", "slot": "S2", "subject": "Physics", "teacher": "MKP", "studio": "4", "isDL": false}, {"id": "S91", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Mon", "slot": "S1", "subject": "Hindi", "teacher": "ATH", "studio": "5", "isDL": false}, {"id": "S92", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Mon", "slot": "S2", "subject": "Chemistry", "teacher": "SJS", "studio": "5", "isDL": false}, {"id": "S93", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Tue", "slot": "S1", "subject": "English", "teacher": "TME", "studio": "5", "isDL": false}, {"id": "S94", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Tue", "slot": "S2", "subject": "Biology", "teacher": "RCS", "studio": "5", "isDL": false}, {"id": "S95", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Thu", "slot": "S1", "subject": "Maths", "teacher": "VGM", "studio": "5", "isDL": false}, {"id": "S96", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Thu", "slot": "S2", "subject": "SST", "teacher": "SAS", "studio": "5", "isDL": false}, {"id": "S97", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Fri", "slot": "S1", "subject": "Physics", "teacher": "MKP", "studio": "5", "isDL": false}, {"id": "S98", "batch": "Class 9 | 2026 - 27 | Batch 6", "classGroup": "9", "day": "Fri", "slot": "S2", "subject": "Maths", "teacher": "VGM", "studio": "5", "isDL": false}, {"id": "S99", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Mon", "slot": "S4", "subject": "Maths", "teacher": "VGM", "studio": "8", "isDL": false}, {"id": "S100", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Mon", "slot": "S5", "subject": "Chemistry", "teacher": "SJS", "studio": "3", "isDL": false}, {"id": "S101", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Tue", "slot": "S4", "subject": "Biology", "teacher": "RCS", "studio": "8", "isDL": false}, {"id": "S102", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Tue", "slot": "S5", "subject": "Hindi", "teacher": "ATH", "studio": "3", "isDL": false}, {"id": "S103", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Thu", "slot": "S4", "subject": "SST", "teacher": "SAS", "studio": "8", "isDL": false}, {"id": "S104", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Thu", "slot": "S5", "subject": "English", "teacher": "TME", "studio": "3", "isDL": false}, {"id": "S105", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Fri", "slot": "S4", "subject": "Physics", "teacher": "MKP", "studio": "8", "isDL": false}, {"id": "S106", "batch": "Class 9 | 2026 - 27 | Batch -7 Gulf", "classGroup": "9", "day": "Fri", "slot": "S5", "subject": "Maths", "teacher": "VGM", "studio": "3", "isDL": false}, {"id": "S107", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Mon", "slot": "S3", "subject": "SST", "teacher": "SAS", "studio": "6", "isDL": false}, {"id": "S108", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Mon", "slot": "S4", "subject": "Biology", "teacher": "RCS", "studio": "9", "isDL": false}, {"id": "S109", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Tue", "slot": "S3", "subject": "Physics", "teacher": "MKP", "studio": "6", "isDL": false}, {"id": "S110", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Tue", "slot": "S4", "subject": "Chemistry", "teacher": "SJS", "studio": "9", "isDL": false}, {"id": "S111", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Thu", "slot": "S3", "subject": "Maths", "teacher": "VGM", "studio": "6", "isDL": false}, {"id": "S112", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Thu", "slot": "S4", "subject": "English", "teacher": "TME", "studio": "9", "isDL": false}, {"id": "S113", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Fri", "slot": "S3", "subject": "Maths", "teacher": "VGM", "studio": "6", "isDL": false}, {"id": "S114", "batch": "Class 9 | 2026 - 27 | Batch -8 / Crash Course", "classGroup": "9", "day": "Fri", "slot": "S4", "subject": "Hindi", "teacher": "ATH", "studio": "9", "isDL": false}, {"id": "S115", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Tue", "slot": "S1", "subject": "SST", "teacher": "SAS", "studio": "6", "isDL": false}, {"id": "S116", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Tue", "slot": "S2", "subject": "Chemistry", "teacher": "SJS", "studio": "6", "isDL": false}, {"id": "S117", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Wed", "slot": "S1", "subject": "Maths", "teacher": "VGM", "studio": "2", "isDL": false}, {"id": "S118", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Wed", "slot": "S2", "subject": "English", "teacher": "TME", "studio": "2", "isDL": false}, {"id": "S119", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Thu", "slot": "S1", "subject": "Hindi", "teacher": "ATH", "studio": "6", "isDL": false}, {"id": "S120", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Thu", "slot": "S2", "subject": "Biology", "teacher": "RCS", "studio": "6", "isDL": false}, {"id": "S121", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Fri", "slot": "S1", "subject": "Maths", "teacher": "VGM", "studio": "6", "isDL": false}, {"id": "S122", "batch": "Class 9 | 2026 - 27 | Batch - 9", "classGroup": "9", "day": "Fri", "slot": "S2", "subject": "Physics", "teacher": "KSP", "studio": "6", "isDL": false}, {"id": "S123", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Mon", "slot": "S1", "subject": "Maths", "teacher": "MRM", "studio": "6", "isDL": false}, {"id": "S124", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Mon", "slot": "S2", "subject": "SST", "teacher": "PSS", "studio": "6", "isDL": false}, {"id": "S125", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Tue", "slot": "S1", "subject": "English", "teacher": "RSE", "studio": "7", "isDL": false}, {"id": "S126", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Tue", "slot": "S2", "subject": "Maths", "teacher": "MRM", "studio": "7", "isDL": false}, {"id": "S127", "batch": "Class 8 (B1\u2013B5)", "classGroup": "8", "day": "Wed", "slot": "S3", "subject": "Maths", "teacher": "SPM", "studio": "1", "isDL": true}, {"id": "S128", "batch": "Class 8 (B1\u2013B5)", "classGroup": "8", "day": "Wed", "slot": "S4", "subject": "Science", "teacher": "RCS", "studio": "1", "isDL": true}, {"id": "S129", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Thu", "slot": "S1", "subject": "SST", "teacher": "PSS", "studio": "7", "isDL": false}, {"id": "S130", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Thu", "slot": "S2", "subject": "English", "teacher": "TME", "studio": "7", "isDL": false}, {"id": "S131", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Fri", "slot": "S1", "subject": "Science", "teacher": "AGS", "studio": "7", "isDL": false}, {"id": "S132", "batch": "Class 8 | 2026 - 27 | Batch -1 & Crash course", "classGroup": "8", "day": "Fri", "slot": "S2", "subject": "Science", "teacher": "RCS", "studio": "7", "isDL": false}, {"id": "S133", "batch": "Class 8 | 2026 - 27 | Batch -2", "classGroup": "8", "day": "Mon", "slot": "S3", "subject": "English", "teacher": "TME", "studio": "7", "isDL": false}, {"id": "S134", "batch": "Class 8 | 2026 - 27 | Batch -2", "classGroup": "8", "day": "Mon", "slot": "S4", "subject": "Science", "teacher": "AGS", "studio": "Pentab", "isDL": false}, {"id": "S135", "batch": "Class 8 | 2026 - 27 | Batch -2", "classGroup": "8", "day": "Fri", "slot": "S3", "subject": "SST", "teacher": "PSS", "studio": "7", "isDL": false}, {"id": "S136", "batch": "Class 8 | 2026 - 27 | Batch -2", "classGroup": "8", "day": "Fri", "slot": "S4", "subject": "Maths", "teacher": "SPM", "studio": "Pentab", "isDL": false}, {"id": "S137", "batch": "Class 8 | 2026 - 27 | Batch -3 GULF", "classGroup": "8", "day": "Mon", "slot": "S4", "subject": "SST", "teacher": "SAS", "studio": "Pentab", "isDL": false}, {"id": "S138", "batch": "Class 8 | 2026 - 27 | Batch -3 GULF", "classGroup": "8", "day": "Mon", "slot": "S5", "subject": "English", "teacher": "TME", "studio": "4", "isDL": false}, {"id": "S139", "batch": "Class 8 | 2026 - 27 | Batch -3 GULF", "classGroup": "8", "day": "Fri", "slot": "S4", "subject": "Science", "teacher": "RCS", "studio": "Pentab", "isDL": false}, {"id": "S140", "batch": "Class 8 | 2026 - 27 | Batch -3 GULF", "classGroup": "8", "day": "Fri", "slot": "S5", "subject": "Maths", "teacher": "MRM", "studio": "4", "isDL": false}, {"id": "S141", "batch": "Class 8 | 2026 - 27 | Batch -4", "classGroup": "8", "day": "Mon", "slot": "S1", "subject": "Maths", "teacher": "SPM", "studio": "7", "isDL": false}, {"id": "S142", "batch": "Class 8 | 2026 - 27 | Batch -4", "classGroup": "8", "day": "Mon", "slot": "S2", "subject": "English", "teacher": "TME", "studio": "7", "isDL": false}, {"id": "S143", "batch": "Class 8 | 2026 - 27 | Batch -4", "classGroup": "8", "day": "Fri", "slot": "S1", "subject": "SST", "teacher": "PSS", "studio": "8", "isDL": false}, {"id": "S144", "batch": "Class 8 | 2026 - 27 | Batch -4", "classGroup": "8", "day": "Fri", "slot": "S2", "subject": "Science", "teacher": "SNS", "studio": "8", "isDL": false}, {"id": "S145", "batch": "Class 8 | 2026 - 27 | Batch -5", "classGroup": "8", "day": "Mon", "slot": "S3", "subject": "Science", "teacher": "AGS", "studio": "8", "isDL": false}, {"id": "S146", "batch": "Class 8 | 2026 - 27 | Batch -5", "classGroup": "8", "day": "Mon", "slot": "S4", "subject": "SST", "teacher": "PSS", "studio": "Pentab", "isDL": false}, {"id": "S147", "batch": "Class 8 | 2026 - 27 | Batch -5", "classGroup": "8", "day": "Fri", "slot": "S3", "subject": "Maths", "teacher": "MRM", "studio": "8", "isDL": false}, {"id": "S148", "batch": "Class 8 | 2026 - 27 | Batch -5", "classGroup": "8", "day": "Fri", "slot": "S4", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S149", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Mon", "slot": "S1", "subject": "Science", "teacher": "SNS", "studio": "8", "isDL": false}, {"id": "S150", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Mon", "slot": "S2", "subject": "Maths", "teacher": "MRM", "studio": "8", "isDL": false}, {"id": "S151", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Tue", "slot": "S1", "subject": "Maths", "teacher": "MRM", "studio": "8", "isDL": false}, {"id": "S152", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Tue", "slot": "S2", "subject": "SST", "teacher": "PSS", "studio": "8", "isDL": false}, {"id": "S153", "batch": "Class 7 B1", "classGroup": "7", "day": "Wed", "slot": "S1", "subject": "SST", "teacher": "PSS", "studio": "9", "isDL": true}, {"id": "S154", "batch": "Class 7 B1", "classGroup": "7", "day": "Wed", "slot": "S2", "subject": "Maths", "teacher": "MRM", "studio": "9", "isDL": true}, {"id": "S155", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Thu", "slot": "S1", "subject": "Science", "teacher": "SNS", "studio": "8", "isDL": false}, {"id": "S156", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Thu", "slot": "S2", "subject": "English", "teacher": "RSE", "studio": "8", "isDL": false}, {"id": "S157", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Fri", "slot": "S1", "subject": "English", "teacher": "TME", "studio": "9", "isDL": false}, {"id": "S158", "batch": "Class 7 | 2026 - 27 | Batch - 1", "classGroup": "7", "day": "Fri", "slot": "S2", "subject": "SST", "teacher": "PSS", "studio": "9", "isDL": false}, {"id": "S159", "batch": "Class 7 | 2026 - 27 | Batch -2", "classGroup": "7", "day": "Mon", "slot": "S3", "subject": "Maths", "teacher": "MRM", "studio": "9", "isDL": false}, {"id": "S160", "batch": "Class 7 | 2026 - 27 | Batch -2", "classGroup": "7", "day": "Mon", "slot": "S4", "subject": "Science", "teacher": "SNS", "studio": "Pentab", "isDL": false}, {"id": "S161", "batch": "Class 7 | 2026 - 27 | Batch -2", "classGroup": "7", "day": "Wed", "slot": "S3", "subject": "Maths", "teacher": "MRM", "studio": "2", "isDL": false}, {"id": "S162", "batch": "Class 7 (B2, B3, B4)", "classGroup": "7", "day": "Wed", "slot": "S4", "subject": "English", "teacher": "TME", "studio": "6", "isDL": true}, {"id": "S163", "batch": "Class 7 | 2026 - 27 | Batch -2", "classGroup": "7", "day": "Fri", "slot": "S3", "subject": "SST", "teacher": "SAS", "studio": "9", "isDL": false}, {"id": "S164", "batch": "Class 7 | 2026 - 27 | Batch -2", "classGroup": "7", "day": "Fri", "slot": "S4", "subject": "Science", "teacher": "SNS", "studio": "Pentab", "isDL": false}, {"id": "S165", "batch": "Class 7 | 2026 - 27 | Batch -3 | Gulf & Crash course", "classGroup": "7", "day": "Mon", "slot": "S4", "subject": "Science", "teacher": "SJS", "studio": "Pentab", "isDL": false}, {"id": "S166", "batch": "Class 7 | 2026 - 27 | Batch -3 | Gulf & Crash course", "classGroup": "7", "day": "Mon", "slot": "S5", "subject": "Maths", "teacher": "SPM", "studio": "5", "isDL": false}, {"id": "S167", "batch": "Class 7 | 2026 - 27 | Batch -3 | Gulf & Crash course", "classGroup": "7", "day": "Wed", "slot": "S5", "subject": "Science", "teacher": "SJS", "studio": "1", "isDL": false}, {"id": "S168", "batch": "Class 7 | 2026 - 27 | Batch -3 | Gulf & Crash course", "classGroup": "7", "day": "Fri", "slot": "S4", "subject": "SST", "teacher": "SAS", "studio": "Pentab", "isDL": false}, {"id": "S169", "batch": "Class 7 | 2026 - 27 | Batch -3 | Gulf & Crash course", "classGroup": "7", "day": "Fri", "slot": "S5", "subject": "Maths", "teacher": "SPM", "studio": "5", "isDL": false}, {"id": "S170", "batch": "Class 7 | 2026 - 27 | Batch - 4", "classGroup": "7", "day": "Mon", "slot": "S3", "subject": "SST", "teacher": "PSS", "studio": "Pentab", "isDL": false}, {"id": "S171", "batch": "Class 7 | 2026 - 27 | Batch - 4", "classGroup": "7", "day": "Mon", "slot": "S4", "subject": "Maths", "teacher": "SPM", "studio": "Pentab", "isDL": false}, {"id": "S172", "batch": "Class 7 | 2026 - 27 | Batch - 4", "classGroup": "7", "day": "Wed", "slot": "S3", "subject": "Science", "teacher": "AGS", "studio": "3", "isDL": false}, {"id": "S173", "batch": "Class 7 | 2026 - 27 | Batch - 4", "classGroup": "7", "day": "Fri", "slot": "S3", "subject": "Maths", "teacher": "SPM", "studio": "Pentab", "isDL": false}, {"id": "S174", "batch": "Class 7 | 2026 - 27 | Batch - 4", "classGroup": "7", "day": "Fri", "slot": "S4", "subject": "Science", "teacher": "AGS", "studio": "Pentab", "isDL": false}, {"id": "S175", "batch": "Class 7 | 2026 - 27 | Batch - 5", "classGroup": "7", "day": "Mon", "slot": "S1", "subject": "Maths", "teacher": "PLM", "studio": "9", "isDL": false}, {"id": "S176", "batch": "Class 7 | 2026 - 27 | Batch - 5", "classGroup": "7", "day": "Mon", "slot": "S2", "subject": "Science", "teacher": "ABS", "studio": "9", "isDL": false}, {"id": "S177", "batch": "Class 7 | 2026 - 27 | Batch - 5", "classGroup": "7", "day": "Wed", "slot": "S1", "subject": "Maths", "teacher": "PLM", "studio": "3", "isDL": false}, {"id": "S178", "batch": "Class 7 | 2026 - 27 | Batch - 5", "classGroup": "7", "day": "Wed", "slot": "S2", "subject": "Science", "teacher": "ABS", "studio": "3", "isDL": false}, {"id": "S179", "batch": "Class 7 | 2026 - 27 | Batch - 5", "classGroup": "7", "day": "Fri", "slot": "S1", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S180", "batch": "Class 7 | 2026 - 27 | Batch - 5", "classGroup": "7", "day": "Fri", "slot": "S2", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S181", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Mon", "slot": "S1", "subject": "SST", "teacher": "PSS", "studio": "Pentab", "isDL": false}, {"id": "S182", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Mon", "slot": "S2", "subject": "Maths", "teacher": "SPM", "studio": "Pentab", "isDL": false}, {"id": "S183", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Tue", "slot": "S1", "subject": "SST", "teacher": "PSS", "studio": "9", "isDL": false}, {"id": "S184", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Tue", "slot": "S2", "subject": "English", "teacher": "TME", "studio": "9", "isDL": false}, {"id": "S185", "batch": "Class 6 B1", "classGroup": "6", "day": "Wed", "slot": "S1", "subject": "Science", "teacher": "RCS", "studio": "6", "isDL": true}, {"id": "S186", "batch": "Class 6 B1", "classGroup": "6", "day": "Wed", "slot": "S2", "subject": "Maths", "teacher": "SPM", "studio": "6", "isDL": true}, {"id": "S187", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Thu", "slot": "S1", "subject": "Science", "teacher": "RCS", "studio": "9", "isDL": false}, {"id": "S188", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Thu", "slot": "S2", "subject": "Maths", "teacher": "SPM", "studio": "9", "isDL": false}, {"id": "S189", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Fri", "slot": "S1", "subject": "Science", "teacher": "RCS", "studio": "Pentab", "isDL": false}, {"id": "S190", "batch": "Class 6 | 2026 - 27 | Batch -1", "classGroup": "6", "day": "Fri", "slot": "S2", "subject": "English", "teacher": "TME", "studio": "Pentab", "isDL": false}, {"id": "S191", "batch": "Class 6 | 2026 - 27 | Batch -2 GULF & Crash Course", "classGroup": "6", "day": "Mon", "slot": "S3", "subject": "Science", "teacher": "SNS", "studio": "Pentab", "isDL": false}, {"id": "S192", "batch": "Class 6 | 2026 - 27 | Batch -2 GULF & Crash Course", "classGroup": "6", "day": "Mon", "slot": "S4", "subject": "Maths", "teacher": "MRM", "studio": "Pentab", "isDL": false}, {"id": "S193", "batch": "Class 6 | 2026 - 27 | Batch -2 GULF & Crash Course", "classGroup": "6", "day": "Wed", "slot": "S3", "subject": "English", "teacher": "TME", "studio": "4", "isDL": false}, {"id": "S194", "batch": "Class 6 | 2026 - 27 | Batch -2 GULF & Crash Course", "classGroup": "6", "day": "Wed", "slot": "S4", "subject": "SST", "teacher": "PSS", "studio": "2", "isDL": false}, {"id": "S195", "batch": "Class 6 | 2026 - 27 | Batch -2 GULF & Crash Course", "classGroup": "6", "day": "Fri", "slot": "S3", "subject": "Science", "teacher": "SNS", "studio": "Pentab", "isDL": false}, {"id": "S196", "batch": "Class 6 | 2026 - 27 | Batch -2 GULF & Crash Course", "classGroup": "6", "day": "Fri", "slot": "S4", "subject": "Maths", "teacher": "MRM", "studio": "Pentab", "isDL": false}, {"id": "S197", "batch": "Class 6 | 2026 - 27 | Batch - 3", "classGroup": "6", "day": "Tue", "slot": "S3", "subject": "Maths", "teacher": "MRM", "studio": "7", "isDL": false}, {"id": "S198", "batch": "Class 6 | 2026 - 27 | Batch - 3", "classGroup": "6", "day": "Tue", "slot": "S4", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S199", "batch": "Class 6 | 2026 - 27 | Batch - 3", "classGroup": "6", "day": "Thu", "slot": "S3", "subject": "Maths", "teacher": "MRM", "studio": "7", "isDL": false}, {"id": "S200", "batch": "Class 6 | 2026 - 27 | Batch - 3", "classGroup": "6", "day": "Thu", "slot": "S4", "subject": "Science", "teacher": "AGS", "studio": "Pentab", "isDL": false}, {"id": "S201", "batch": "Class 6 | 2026 - 27 | Batch - 3", "classGroup": "6", "day": "Sat", "slot": "S3", "subject": "SST", "teacher": "PSS", "studio": "2", "isDL": false}, {"id": "S202", "batch": "Class 6 | 2026 - 27 | Batch - 3", "classGroup": "6", "day": "Sat", "slot": "S4", "subject": "Science", "teacher": "AGS", "studio": "2", "isDL": false}, {"id": "S203", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Mon", "slot": "S3", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S204", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Mon", "slot": "S5", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S205", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Tue", "slot": "S2", "subject": "Maths", "teacher": "SPM", "studio": "Pentab", "isDL": false}, {"id": "S206", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Tue", "slot": "S3", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S207", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Wed", "slot": "S2", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S208", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Wed", "slot": "S4", "subject": "English", "teacher": "RSE", "studio": "WFH - Pentab", "isDL": false}, {"id": "S209", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Thu", "slot": "S2", "subject": "Maths", "teacher": "MRM", "studio": "Pentab", "isDL": false}, {"id": "S210", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Thu", "slot": "S5", "subject": "English", "teacher": "RSE", "studio": "WFH - Pentab", "isDL": false}, {"id": "S211", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Sat", "slot": "S2", "subject": "Maths", "teacher": "MRM", "studio": "Pentab", "isDL": false}, {"id": "S212", "batch": "Class 7 | DAV 2026 - 27", "classGroup": "7", "day": "Sat", "slot": "S3", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S213", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Mon", "slot": "S3", "subject": "Biology", "teacher": "ABS", "studio": "Pentab", "isDL": false}, {"id": "S214", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Mon", "slot": "S4", "subject": "Physics", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S215", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Tue", "slot": "S3", "subject": "Chemistry", "teacher": "SJS", "studio": "Pentab", "isDL": false}, {"id": "S216", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Tue", "slot": "S4", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S217", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Wed", "slot": "S3", "subject": "Physics", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S218", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Wed", "slot": "S4", "subject": "Biology", "teacher": "ABS", "studio": "Pentab", "isDL": false}, {"id": "S219", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Thu", "slot": "S5", "subject": "Physics", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S220", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Fri", "slot": "S3", "subject": "Biology", "teacher": "ABS", "studio": "Pentab", "isDL": false}, {"id": "S221", "batch": "Class 10 | ZOE", "classGroup": "10", "day": "Fri", "slot": "S4", "subject": "Chemistry", "teacher": "SJS", "studio": "Pentab", "isDL": false}, {"id": "S222", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Mon", "slot": "S3", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S223", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Mon", "slot": "S5", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S224", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Tue", "slot": "S3", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S225", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Tue", "slot": "S4", "subject": "Physics", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S226", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Wed", "slot": "S4", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S227", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Wed", "slot": "S5", "subject": "Physics", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S228", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Thu", "slot": "S3", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S229", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Thu", "slot": "S4", "subject": "Chemistry", "teacher": "SJS", "studio": "Pentab", "isDL": false}, {"id": "S230", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Fri", "slot": "S3", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S231", "batch": "Class 09 | ZOE", "classGroup": "9", "day": "Fri", "slot": "S4", "subject": "Physics", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S232", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Mon", "slot": "S4", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S233", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Mon", "slot": "S5", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S234", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Wed", "slot": "S4", "subject": "Science", "teacher": "AGS", "studio": "Pentab", "isDL": false}, {"id": "S235", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Wed", "slot": "S5", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S236", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Thu", "slot": "S4", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S237", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Thu", "slot": "S5", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S238", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Fri", "slot": "S4", "subject": "SST", "teacher": "PSS", "studio": "Pentab", "isDL": false}, {"id": "S239", "batch": "Class 08 | ZOE", "classGroup": "8", "day": "Fri", "slot": "S5", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S240", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Mon", "slot": "S3", "subject": "SST", "teacher": "MTS", "studio": "Pentab", "isDL": false}, {"id": "S241", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Mon", "slot": "S4", "subject": "Science", "teacher": "ABS", "studio": "Pentab", "isDL": false}, {"id": "S242", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Tue", "slot": "S3", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S243", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Tue", "slot": "S4", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S244", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Wed", "slot": "S3", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S245", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Wed", "slot": "S4", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S246", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Thu", "slot": "S3", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S247", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Thu", "slot": "S4", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S248", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Fri", "slot": "S3", "subject": "Science", "teacher": "ADP", "studio": "Pentab", "isDL": false}, {"id": "S249", "batch": "Class 07 | ZOE", "classGroup": "7", "day": "Fri", "slot": "S4", "subject": "Maths", "teacher": "PLM", "studio": "Pentab", "isDL": false}, {"id": "S250", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Tue", "slot": "S4", "subject": "Science", "teacher": "ABS", "studio": "Pentab", "isDL": false}, {"id": "S251", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Tue", "slot": "S5", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S252", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Wed", "slot": "S4", "subject": "Science", "teacher": "SJS", "studio": "Pentab", "isDL": false}, {"id": "S253", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Wed", "slot": "S5", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S254", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Thu", "slot": "S4", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}, {"id": "S255", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Thu", "slot": "S5", "subject": "Science", "teacher": "SJS", "studio": "Pentab", "isDL": false}, {"id": "S256", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Fri", "slot": "S4", "subject": "Science", "teacher": "ABS", "studio": "Pentab", "isDL": false}, {"id": "S257", "batch": "Class 06 | ZOE", "classGroup": "6", "day": "Fri", "slot": "S5", "subject": "English", "teacher": "RSE", "studio": "Pentab", "isDL": false}]};
+    const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const DAY_LABELS = { Mon: "Mon (4 Jan)", Tue: "Tue (5 Jan)", Wed: "Wed (6 Jan)", Thu: "Thu (7 Jan)", Fri: "Fri (8 Jan)", Sat: "Sat (9 Jan)" };
+    const SLOT_LABELS = { S1: "4:30 - 5:20 PM", S2: "5:30 - 6:20 PM", S12: "4:30 - 6:10 PM", S3: "6:30 - 7:20 PM", S4: "7:30 - 8:20 PM", S5: "8:30 - 9:20 PM" };
+    const STORAGE_KEY = "faculty_helper_state_v1";
+
+    let state = {
+      faculty: INITIAL_DATA.faculty,
+      sessions: JSON.parse(JSON.stringify(INITIAL_DATA.sessions)),
+      leaves: {}, // { code: { Mon: true, ... } }
+      weeklyCap: 20,
+      history: [],
+      log: []
+    };
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.sessions) && parsed.sessions.length === INITIAL_DATA.sessions.length) {
+          state.sessions = parsed.sessions;
+          state.leaves = parsed.leaves || {};
+          state.weeklyCap = parsed.weeklyCap || 20;
+          state.log = parsed.log || [];
+        }
+      }
+    } catch (e) {}
+
+    let bandwidthChart = null;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          sessions: state.sessions,
+          leaves: state.leaves,
+          weeklyCap: state.weeklyCap,
+          log: state.log.slice(0, 50)
+        }));
+      } catch (e) {}
+    }
+
+    function expandSlots(slot) {
+      return slot === "S12" ? ["S1", "S2"] : [slot];
+    }
+
+    function slotWeight(slot) {
+      return slot === "S12" ? 2 : 1;
+    }
+
+    function getFacultyByCode(code) {
+      return state.faculty.find(f => f.code === code);
+    }
+
+    function isOnLeave(code, day) {
+      return Boolean(state.leaves[code] && state.leaves[code][day]);
+    }
+
+    function isAnyLeave(code) {
+      return Boolean(state.leaves[code] && DAYS.some(d => state.leaves[code][d]));
+    }
+
+    function getFacultyLoadMap() {
+      const map = {};
+      state.faculty.forEach(f => {
+        map[f.code] = { total: 0, byDay: { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0 }, sessionsCount: 0 };
+      });
+      state.sessions.forEach(s => {
+        const w = slotWeight(s.slot);
+        if (!map[s.teacher]) map[s.teacher] = { total: 0, byDay: { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0 }, sessionsCount: 0 };
+        map[s.teacher].total += w;
+        map[s.teacher].byDay[s.day] += w;
+        map[s.teacher].sessionsCount += 1;
+      });
+      return map;
+    }
+
+    function getBusySetForDaySlot(day, slot, excludeSessionId = null) {
+      const needed = expandSlots(slot);
+      const busy = {};
+      state.sessions.forEach(s => {
+        if (s.id === excludeSessionId || s.day !== day) return;
+        const sSlots = expandSlots(s.slot);
+        if (sSlots.some(x => needed.includes(x))) {
+          if (!busy[s.teacher]) busy[s.teacher] = [];
+          busy[s.teacher].push(s);
+        }
+      });
+      return busy;
+    }
+
+    function getFreeFacultyCandidates(day, slot, subject, excludeSessionId = null) {
+      const busy = getBusySetForDaySlot(day, slot, excludeSessionId);
+      const loadMap = getFacultyLoadMap();
+      return state.faculty
+        .filter(f => !isOnLeave(f.code, day) && !busy[f.code])
+        .map(f => {
+          const match = f.subjects.some(sub => sub.toLowerCase() === subject.toLowerCase() || (subject === "Science" && ["Physics", "Chemistry", "Biology", "Science"].includes(sub)) || (["Physics", "Chemistry", "Biology"].includes(subject) && sub === "Science"));
+          const total = loadMap[f.code].total;
+          const free = Math.max(0, state.weeklyCap - total);
+          return { ...f, match, total, free };
+        })
+        .sort((a, b) => (b.match - a.match) || (a.total - b.total) || a.name.localeCompare(b.name));
+    }
+
+    function getUncoveredSessions() {
+      return state.sessions.filter(s => isOnLeave(s.teacher, s.day));
+    }
+
+    function showToast(msg, type = "info") {
+      const el = document.createElement("div");
+      const colors = type === "success" ? "bg-emerald-700 text-white" : type === "error" ? "bg-rose-700 text-white" : "bg-slate-900 text-white";
+      el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-lg shadow-lg text-xs font-medium ${colors}`;
+      el.textContent = msg;
+      document.getElementById("toastContainer").appendChild(el);
+      setTimeout(() => { el.remove(); }, 3000);
+    }
+
+    function reassignSession(sessionId, newTeacherCode, silent = false) {
+      const sess = state.sessions.find(s => s.id === sessionId);
+      if (!sess || sess.teacher === newTeacherCode) return false;
+      const oldTeacher = sess.teacher;
+      state.history.push({ sessionId, oldTeacher, newTeacher: newTeacherCode, timestamp: new Date().toLocaleTimeString() });
+      sess.teacher = newTeacherCode;
+      if (!sess.originalTeacher) sess.originalTeacher = oldTeacher;
+      state.log.unshift({
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: `${DAY_LABELS[sess.day]} ${SLOT_LABELS[sess.slot]} • ${sess.batch} (${sess.subject}): ${oldTeacher} → ${newTeacherCode}`
+      });
+      saveState();
+      renderAll();
+      if (!silent) showToast(`Assigned ${newTeacherCode} to ${sess.batch} (${sess.subject})`, "success");
+      return true;
+    }
+
+    function toggleLeaveDay(code, day) {
+      if (!state.leaves[code]) state.leaves[code] = {};
+      state.leaves[code][day] = !state.leaves[code][day];
+      if (!state.leaves[code][day]) delete state.leaves[code][day];
+      saveState();
+      renderAll();
+    }
+
+    function toggleLeaveFullWeek(code) {
+      const allOn = DAYS.every(d => isOnLeave(code, d));
+      if (allOn) {
+        delete state.leaves[code];
+        showToast(`${code} marked back on duty for full week`, "info");
+      } else {
+        state.leaves[code] = {};
+        DAYS.forEach(d => state.leaves[code][d] = true);
+        showToast(`${code} marked on leave for full week`, "info");
+      }
+      saveState();
+      renderAll();
+    }
+
+    function populateFilters() {
+      const subjSet = new Set();
+      state.faculty.forEach(f => f.subjects.forEach(s => subjSet.add(s)));
+      const sortedSubj = Array.from(subjSet).sort();
+
+      const chartSubj = document.getElementById("chartSubjectFilter");
+      const finderSubj = document.getElementById("finderSubject");
+      sortedSubj.forEach(s => {
+        chartSubj.innerHTML += `<option value="${s}">${s}</option>`;
+        finderSubj.innerHTML += `<option value="${s}">${s}</option>`;
+      });
+
+      const filterTeacher = document.getElementById("filterTeacher");
+      state.faculty.forEach(f => {
+        filterTeacher.innerHTML += `<option value="${f.code}">${f.code} — ${f.name}</option>`;
+      });
+    }
+
+    function renderKPIs(loadMap) {
+      const totalSlots = state.sessions.reduce((acc, s) => acc + slotWeight(s.slot), 0);
+      const leaveFacCount = state.faculty.filter(f => isAnyLeave(f.code)).length;
+      const uncovered = getUncoveredSessions();
+      const totalCap = state.faculty.length * state.weeklyCap;
+      const avgUtil = totalCap > 0 ? Math.round((totalSlots / totalCap) * 100) : 0;
+
+      document.getElementById("kpiSessions").textContent = state.sessions.length;
+      document.getElementById("kpiHours").textContent = `${totalSlots} total slots (~${Math.round(totalSlots * 50 / 60)} hrs)`;
+      document.getElementById("kpiActive").textContent = state.faculty.length - leaveFacCount;
+      document.getElementById("kpiLeave").textContent = leaveFacCount;
+      document.getElementById("kpiUncovered").textContent = uncovered.length;
+      document.getElementById("kpiUncovered").className = `text-2xl font-bold mt-1 ${uncovered.length > 0 ? "text-amber-600" : "text-emerald-600"}`;
+      document.getElementById("kpiUncoveredSub").textContent = uncovered.length > 0 ? "Needs free faculty cover" : "All classes covered";
+      document.getElementById("kpiUtil").textContent = `${avgUtil}%`;
+      document.getElementById("kpiReassigned").textContent = `${state.log.length} reassignment${state.log.length === 1 ? "" : "s"} made`;
+
+      const lb = document.getElementById("leaveBadge");
+      lb.textContent = leaveFacCount;
+      lb.classList.toggle("hidden", leaveFacCount === 0);
+
+      const ub = document.getElementById("uncoveredBadge");
+      ub.textContent = uncovered.length;
+      ub.classList.toggle("hidden", uncovered.length === 0);
+    }
+
+    function renderChart(loadMap) {
+      const subjFilter = document.getElementById("chartSubjectFilter").value;
+      const rows = state.faculty
+        .filter(f => subjFilter === "ALL" || f.subjects.includes(subjFilter))
+        .map(f => {
+          const booked = loadMap[f.code].total;
+          const free = Math.max(0, state.weeklyCap - booked);
+          return { label: `${f.code} (${f.name.split(' ')[0]})`, booked, free, code: f.code, onLeave: isAnyLeave(f.code) };
+        })
+        .sort((a, b) => b.booked - a.booked);
+
+      const ctx = document.getElementById("bandwidthChart").getContext("2d");
+      if (bandwidthChart) bandwidthChart.destroy();
+      bandwidthChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: rows.map(r => r.label),
+          datasets: [
+            {
+              label: "Booked Slots",
+              data: rows.map(r => r.booked),
+              backgroundColor: rows.map(r => r.onLeave ? "#e11d48" : r.booked >= state.weeklyCap ? "#d97706" : "#0f172a"),
+              borderRadius: 4
+            },
+            {
+              label: "Available Bandwidth",
+              data: rows.map(r => r.free),
+              backgroundColor: "#e2e8f0",
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, beginAtZero: true, title: { display: true, text: "Weekly Slots", font: { size: 11 } }, grid: { color: "#f1f5f9" } },
+            y: { stacked: true, grid: { display: false }, ticks: { autoSkip: false, font: { size: 11 } } }
+          },
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                afterBody: (items) => {
+                  const r = rows[items[0].dataIndex];
+                  const pct = Math.round((r.booked / state.weeklyCap) * 100);
+                  return `Utilization: ${pct}%${r.onLeave ? " (Leave Marked)" : ""}`;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      // Load highlights
+      const overloaded = rows.filter(r => r.booked >= state.weeklyCap);
+      const mostFree = [...rows].filter(r => !r.onLeave).sort((a, b) => a.booked - b.booked).slice(0, 4);
+      const hl = document.getElementById("loadHighlights");
+      hl.innerHTML = `
+        <div class="p-3 rounded-lg bg-amber-50 border border-amber-200">
+          <p class="text-[11px] font-bold text-amber-800 uppercase tracking-wider">At / Over Cap (${overloaded.length})</p>
+          <p class="text-xs text-amber-900 mt-1">${overloaded.length ? overloaded.map(r => `<span class="inline-block font-semibold mr-2">${r.code} (${r.booked})</span>`).join('') : "No faculty overloaded at current cap."}</p>
+        </div>
+        <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+          <p class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Most Available Bandwidth</p>
+          <div class="mt-1.5 space-y-1">
+            ${mostFree.map(r => `<div class="flex justify-between text-xs"><span class="font-medium text-emerald-900">${r.label}</span><span class="font-bold text-emerald-700">${r.free} free</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="p-3 rounded-lg bg-rose-50 border border-rose-200">
+          <p class="text-[11px] font-bold text-rose-800 uppercase tracking-wider">Leave Alerts</p>
+          <p class="text-xs text-rose-900 mt-1">${state.faculty.filter(f => isAnyLeave(f.code)).map(f => {
+            const ds = DAYS.filter(d => isOnLeave(f.code, d)).join(', ');
+            return `<div><span class="font-semibold">${f.code}:</span> ${ds}</div>`;
+          }).join('') || "Everyone is marked on duty."}</p>
+        </div>
+      `;
+    }
+
+    function renderFacultyTable(loadMap) {
+      const q = document.getElementById("facultySearch").value.trim().toLowerCase();
+      const sort = document.getElementById("facultySort").value;
+      const list = state.faculty
+        .filter(f => !q || f.code.toLowerCase().includes(q) || f.name.toLowerCase().includes(q) || f.subjects.join(' ').toLowerCase().includes(q))
+        .map(f => ({ ...f, load: loadMap[f.code], pct: Math.round((loadMap[f.code].total / state.weeklyCap) * 100), free: Math.max(0, state.weeklyCap - loadMap[f.code].total) }));
+
+      if (sort === "load_desc") list.sort((a, b) => b.load.total - a.load.total);
+      else if (sort === "load_asc") list.sort((a, b) => a.load.total - b.load.total);
+      else list.sort((a, b) => a.name.localeCompare(b.name));
+
+      const tb = document.getElementById("facultyTableBody");
+      tb.innerHTML = list.map(f => {
+        const leave = isAnyLeave(f.code);
+        const barColor = leave ? "bg-rose-500" : f.pct >= 100 ? "bg-amber-500" : f.pct >= 75 ? "bg-slate-800" : "bg-emerald-500";
+        const dayCells = DAYS.map(d => {
+          const onL = isOnLeave(f.code, d);
+          const cnt = f.load.byDay[d];
+          return `<td class="px-3 py-2.5 text-center ${onL ? 'bg-rose-50 text-rose-600 font-bold' : cnt ? 'text-slate-800 font-medium' : 'text-slate-300'}">${onL ? 'L' : cnt || '-'}</td>`;
+        }).join('');
+        return `
+          <tr class="hover:bg-slate-50/80 ${leave ? 'bg-rose-50/30' : ''}">
+            <td class="px-4 py-2.5">
+              <div class="font-bold text-slate-900">${f.code} <span class="font-normal text-slate-600">• ${f.name}</span></div>
+            </td>
+            <td class="px-3 py-2.5">
+              ${f.subjects.map(s => `<span class="inline-block px-2 py-0.5 mr-1 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">${s}</span>`).join('')}
+            </td>
+            <td class="px-3 py-2.5 whitespace-nowrap">
+              <span class="font-bold text-slate-900">${f.load.total}</span> <span class="text-slate-400">/</span> <span class="text-emerald-700 font-semibold">${f.free} free</span>
+            </td>
+            <td class="px-3 py-2.5">
+              <div class="flex items-center gap-2">
+                <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                  <div class="${barColor} h-full rounded-full" style="width:${Math.min(100, f.pct)}%"></div>
+                </div>
+                <span class="text-[11px] font-semibold text-slate-700 w-9 text-right">${f.pct}%</span>
+              </div>
+            </td>
+            ${dayCells}
+            <td class="px-4 py-2.5 text-right whitespace-nowrap">
+              <button data-action="toggle-week-leave" data-code="${f.code}" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${leave ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'}">${leave ? 'On Leave' : 'Mark Leave'}</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderLeaveManager(loadMap) {
+      const q = document.getElementById("leaveSearch").value.trim().toLowerCase();
+      const grid = document.getElementById("leaveCardsGrid");
+      const list = state.faculty.filter(f => !q || f.code.toLowerCase().includes(q) || f.name.toLowerCase().includes(q) || f.subjects.join(' ').toLowerCase().includes(q));
+      grid.innerHTML = list.map(f => {
+        const allOn = DAYS.every(d => isOnLeave(f.code, d));
+        const someOn = isAnyLeave(f.code);
+        const dayBtns = DAYS.map(d => {
+          const active = isOnLeave(f.code, d);
+          const cnt = loadMap[f.code].byDay[d];
+          return `
+            <button data-action="toggle-day-leave" data-code="${f.code}" data-day="${d}"
+              class="flex flex-col items-center justify-center py-1.5 rounded-lg border text-[11px] font-semibold transition ${active ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}">
+              <span>${d}</span>
+              <span class="text-[9px] font-normal ${active ? 'text-rose-100' : 'text-slate-400'}">${cnt} cls</span>
+            </button>
+          `;
+        }).join('');
+        return `
+          <div class="bg-white rounded-xl border ${someOn ? 'border-rose-300 ring-1 ring-rose-100' : 'border-slate-200'} p-3.5 shadow-sm">
+            <div class="flex items-start justify-between gap-2 mb-2.5">
+              <div>
+                <div class="font-bold text-sm text-slate-900">${f.code} — ${f.name}</div>
+                <div class="text-[11px] text-slate-500">${f.subjects.join(', ')} • ${loadMap[f.code].total} slots/wk</div>
+              </div>
+              <button data-action="toggle-week-leave" data-code="${f.code}" class="px-2 py-1 rounded text-[11px] font-semibold ${allOn ? 'bg-rose-100 text-rose-800 hover:bg-rose-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${allOn ? 'Clear Week' : 'Full Week'}</button>
+            </div>
+            <div class="grid grid-cols-6 gap-1.5">${dayBtns}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCoverQueue() {
+      const uncovered = getUncoveredSessions();
+      const box = document.getElementById("coverQueueBody");
+      const autoBtn = document.getElementById("autoCoverBtn");
+      autoBtn.disabled = uncovered.length === 0;
+      autoBtn.classList.toggle("opacity-40", uncovered.length === 0);
+
+      if (uncovered.length === 0) {
+        box.innerHTML = `<div class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3 font-medium">No uncovered classes! Mark a faculty member on leave to see impacted classes and get instant free-faculty cover suggestions.</div>`;
+        return;
+      }
+
+      box.innerHTML = `<div class="space-y-2.5">` + uncovered.map(s => {
+        const cands = getFreeFacultyCandidates(s.day, s.slot, s.subject, s.id);
+        const options = cands.map(c => `<option value="${c.code}">${c.code} — ${c.name} (${c.match ? '★ Subject Match' : c.subjects.join('/')} • ${c.free} free)</option>`).join('');
+        return `
+          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 p-3 rounded-lg border border-amber-200 bg-amber-50/40">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-[10px]">${s.teacher} ON LEAVE</span>
+                <span class="text-xs font-bold text-slate-900">${DAY_LABELS[s.day]} • ${SLOT_LABELS[s.slot]}</span>
+                <span class="text-xs text-slate-500">Studio ${s.studio}</span>
+              </div>
+              <div class="text-xs text-slate-800 mt-1 font-medium">${s.batch} — <span class="font-bold">${s.subject}</span> ${s.isDL ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-semibold ml-1">Combined DL</span>' : ''}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <select id="cover-sel-${s.id}" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white max-w-[260px]">
+                ${options || '<option value="">No free faculty available</option>'}
+              </select>
+              <button data-action="assign-cover" data-sid="${s.id}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition" ${cands.length ? '' : 'disabled'}>Assign</button>
+            </div>
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function renderScheduleTable() {
+      const fDay = document.getElementById("filterDay").value;
+      const fSlot = document.getElementById("filterSlot").value;
+      const fTeacher = document.getElementById("filterTeacher").value;
+      const fQ = document.getElementById("filterBatchSearch").value.trim().toLowerCase();
+
+      const dayIdx = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5 };
+      const rows = state.sessions
+        .filter(s => (fDay === "ALL" || s.day === fDay) && (fSlot === "ALL" || s.slot === fSlot) && (fTeacher === "ALL" || s.teacher === fTeacher) && (!fQ || s.batch.toLowerCase().includes(fQ) || s.subject.toLowerCase().includes(fQ)))
+        .sort((a, b) => (dayIdx[a.day] - dayIdx[b.day]) || a.slot.localeCompare(b.slot) || a.batch.localeCompare(b.batch));
+
+      const tb = document.getElementById("scheduleTableBody");
+      tb.innerHTML = rows.slice(0, 200).map(s => {
+        const leave = isOnLeave(s.teacher, s.day);
+        const cands = getFreeFacultyCandidates(s.day, s.slot, s.subject, s.id);
+        return `
+          <tr class="${leave ? 'bg-rose-50/60' : 'hover:bg-slate-50'}">
+            <td class="px-4 py-2 whitespace-nowrap">
+              <div class="font-semibold text-slate-900">${DAY_LABELS[s.day]}</div>
+              <div class="text-[11px] text-slate-500">${SLOT_LABELS[s.slot]}</div>
+            </td>
+            <td class="px-3 py-2 text-slate-800">${s.batch}${s.isDL ? ' <span class="text-[10px] px-1 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">DL</span>' : ''}</td>
+            <td class="px-3 py-2 font-medium text-slate-900">${s.subject}</td>
+            <td class="px-3 py-2 text-slate-600">${s.studio}</td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded font-bold text-[11px] ${leave ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-800'}">${s.teacher}${leave ? ' (Leave)' : ''}</span>
+            </td>
+            <td class="px-4 py-2 whitespace-nowrap">
+              <div class="flex items-center gap-1.5">
+                <select id="row-sel-${s.id}" class="text-[11px] border border-slate-300 rounded px-2 py-1 bg-white w-44">
+                  <option value="">Change to free...</option>
+                  ${cands.map(c => `<option value="${c.code}">${c.code} ${c.match ? '★' : ''} (${c.free} free)</option>`).join('')}
+                </select>
+                <button data-action="assign-row" data-sid="${s.id}" class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold">Swap</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById("undoBtn").disabled = state.history.length === 0;
+      const cl = document.getElementById("changeLogBody");
+      cl.innerHTML = state.log.length ? `<ul class="space-y-1 max-h-36 overflow-y-auto">${state.log.map(item => `<li class="flex items-center gap-2"><span class="text-slate-400 font-mono text-[10px]">${item.time}</span><span>${item.text}</span></li>`).join('')}</ul>` : "No reassignments made yet.";
+    }
+
+    function renderFinder() {
+      const day = document.getElementById("finderDay").value;
+      const slot = document.getElementById("finderSlot").value;
+      const subj = document.getElementById("finderSubject").value;
+      const busyMap = getBusySetForDaySlot(day, slot);
+      const loadMap = getFacultyLoadMap();
+
+      const free = [], busy = [], onLeave = [];
+      state.faculty.forEach(f => {
+        if (subj !== "ALL" && !f.subjects.includes(subj)) return;
+        const info = { ...f, total: loadMap[f.code].total, freeSlots: Math.max(0, state.weeklyCap - loadMap[f.code].total) };
+        if (isOnLeave(f.code, day)) onLeave.push(info);
+        else if (busyMap[f.code]) busy.push({ ...info, classes: busyMap[f.code] });
+        else free.push(info);
+      });
+
+      free.sort((a, b) => a.total - b.total);
+      document.getElementById("finderFreeCount").textContent = free.length;
+      document.getElementById("finderBusyCount").textContent = busy.length;
+      document.getElementById("finderLeaveCount").textContent = onLeave.length;
+
+      document.getElementById("finderFreeList").innerHTML = free.length ? free.map(f => `
+        <div class="p-2.5 rounded-lg border border-emerald-100 bg-emerald-50/40 flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-slate-900">${f.code} — ${f.name}</div>
+            <div class="text-[11px] text-slate-500">${f.subjects.join(', ')}</div>
+          </div>
+          <span class="text-[11px] font-bold text-emerald-700">${f.freeSlots} free</span>
+        </div>
+      `).join('') : `<p class="text-xs text-slate-400 p-2">No free faculty match this filter.</p>`;
+
+      document.getElementById("finderBusyList").innerHTML = busy.length ? busy.map(f => `
+        <div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50">
+          <div class="text-xs font-bold text-slate-900">${f.code} — ${f.name}</div>
+          <div class="text-[11px] text-slate-600 mt-0.5">${f.classes.map(c => `${c.batch} (${c.subject})`).join(', ')}</div>
+        </div>
+      `).join('') : `<p class="text-xs text-slate-400 p-2">No faculty teaching in this slot.</p>`;
+
+      document.getElementById("finderLeaveList").innerHTML = onLeave.length ? onLeave.map(f => `
+        <div class="p-2.5 rounded-lg border border-rose-200 bg-rose-50/60">
+          <div class="text-xs font-bold text-rose-900">${f.code} — ${f.name}</div>
+          <div class="text-[11px] text-rose-700">${f.subjects.join(', ')}</div>
+        </div>
+      `).join('') : `<p class="text-xs text-slate-400 p-2">No faculty on leave this day.</p>`;
+    }
+
+    function renderAll() {
+      const loadMap = getFacultyLoadMap();
+      renderKPIs(loadMap);
+      renderChart(loadMap);
+      renderFacultyTable(loadMap);
+      renderLeaveManager(loadMap);
+      renderCoverQueue();
+      renderScheduleTable();
+      renderFinder();
+    }
+
+    // Event delegation
+    document.body.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const tab = btn.dataset.tab;
+      if (tab) {
+        document.querySelectorAll(".nav-tab").forEach(t => {
+          t.classList.toggle("tab-active", t.dataset.tab === tab);
+          t.classList.toggle("tab-inactive", t.dataset.tab !== tab);
+        });
+        ["overview", "leave", "reassign", "finder"].forEach(id => {
+          document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== tab);
+        });
+        if (tab === "overview") renderChart(getFacultyLoadMap());
+        return;
+      }
+      const action = btn.dataset.action;
+      if (action === "toggle-week-leave") {
+        toggleLeaveFullWeek(btn.dataset.code);
+      } else if (action === "toggle-day-leave") {
+        toggleLeaveDay(btn.dataset.code, btn.dataset.day);
+      } else if (action === "assign-cover") {
+        const sid = btn.dataset.sid;
+        const val = document.getElementById(`cover-sel-${sid}`).value;
+        if (val) reassignSession(sid, val);
+      } else if (action === "assign-row") {
+        const sid = btn.dataset.sid;
+        const val = document.getElementById(`row-sel-${sid}`).value;
+        if (val) reassignSession(sid, val);
+        else showToast("Select a free faculty member first", "error");
+      }
+    });
+
+    document.getElementById("capInput").addEventListener("input", (e) => {
+      const v = parseInt(e.target.value, 10);
+      if (v >= 8 && v <= 40) {
+        state.weeklyCap = v;
+        saveState();
+        renderAll();
+      }
+    });
+
+    ["chartSubjectFilter", "facultySearch", "facultySort", "leaveSearch", "filterDay", "filterSlot", "filterTeacher", "filterBatchSearch", "finderDay", "finderSlot", "finderSubject"].forEach(id => {
+      document.getElementById(id).addEventListener("input", renderAll);
+      document.getElementById(id).addEventListener("change", renderAll);
+    });
+
+    document.getElementById("clearAllLeavesBtn").addEventListener("click", () => {
+      state.leaves = {};
+      saveState();
+      renderAll();
+      showToast("Cleared all marked leaves", "info");
+    });
+
+    document.getElementById("autoCoverBtn").addEventListener("click", () => {
+      const uncovered = getUncoveredSessions();
+      let count = 0;
+      uncovered.forEach(s => {
+        const cands = getFreeFacultyCandidates(s.day, s.slot, s.subject, s.id);
+        if (cands.length) {
+          reassignSession(s.id, cands[0].code, true);
+          count++;
+        }
+      });
+      if (count) showToast(`Auto-assigned ${count} uncovered class${count === 1 ? '' : 'es'} to best free faculty`, "success");
+      else showToast("No free faculty available for remaining classes", "error");
+    });
+
+    document.getElementById("undoBtn").addEventListener("click", () => {
+      const last = state.history.pop();
+      if (!last) return;
+      const sess = state.sessions.find(s => s.id === last.sessionId);
+      if (sess) {
+        sess.teacher = last.oldTeacher;
+        state.log.unshift({ time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), text: `Undo: ${sess.batch} (${sess.subject}) reverted ${last.newTeacher} → ${last.oldTeacher}` });
+        saveState();
+        renderAll();
+        showToast(`Reverted ${sess.batch} back to ${last.oldTeacher}`, "info");
+      }
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const headers = ["Day", "Time Slot", "Batch", "Subject", "Studio", "Assigned Faculty", "On Leave"];
+      const rows = state.sessions.map(s => [
+        DAY_LABELS[s.day], SLOT_LABELS[s.slot], `"${s.batch}"`, s.subject, s.studio, s.teacher, isOnLeave(s.teacher, s.day) ? "YES" : "NO"
+      ].join(","));
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "updated_schedule_4jan_9jan_2027.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Exported updated schedule CSV", "success");
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      document.getElementById("resetModal").classList.remove("hidden");
+      document.getElementById("resetModal").classList.add("flex");
+    });
+    document.getElementById("cancelResetBtn").addEventListener("click", () => {
+      document.getElementById("resetModal").classList.add("hidden");
+      document.getElementById("resetModal").classList.remove("flex");
+    });
+    document.getElementById("confirmResetBtn").addEventListener("click", () => {
+      state.sessions = JSON.parse(JSON.stringify(INITIAL_DATA.sessions));
+      state.leaves = {};
+      state.history = [];
+      state.log = [];
+      state.weeklyCap = 20;
+      document.getElementById("capInput").value = 20;
+      saveState();
+      document.getElementById("resetModal").classList.add("hidden");
+      document.getElementById("resetModal").classList.remove("flex");
+      renderAll();
+      showToast("Dashboard reset to original 4–9 Jan schedule", "info");
+    });
+
+    document.getElementById("capInput").value = state.weeklyCap;
+    populateFilters();
+    renderAll();
+  </script>
+</body>
+</html>
